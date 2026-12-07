@@ -1,40 +1,126 @@
-name: Gerar APK
+name: Gerar APK e IPA
+
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths: [index.html, icones.zip]
+
 permissions:
   contents: write
+
+env:
+  # Nome que aparece embaixo do ícone no celular (sem espaços). Para trocar, edite só esta linha.
+  APP_NAME: SensiBart
+  APP_ID: com.bart.calculadora
+
 jobs:
-  apk:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with: {node-version: 22}
+
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 21}
-      - name: Criar projeto
+
+      - name: Guardar a chave de assinatura (permite atualizar o app sem desinstalar)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Criar projeto Android
         run: |
-          mkdir -p www && cp index.html www/
+          mkdir -p www
+          cp index.html www/
           echo '{"name":"bart","version":"1.0.0","private":true}' > package.json
-          echo '{"appId":"com.bart.calculadora","appName":"Calculadora de Bart","webDir":"www"}' > capacitor.config.json
+          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId: process.env.APP_ID, appName: process.env.APP_NAME, webDir: 'www'}))"
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           npx cap add android
           npx cap sync android
+
+      - name: Aplicar ícones
+        run: |
+          if [ -f icones.zip ]; then
+            unzip -q -o icones.zip -d icones
+            cp -R icones/android-res/. android/app/src/main/res/
+          else
+            echo "::warning::icones.zip não encontrado: usando o ícone padrão"
+          fi
+
       - name: Compilar APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
-      - name: Renomear
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Calculadora-de-Bart.apk
+
+      - name: Renomear APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$APP_NAME.apk"
+
       - uses: actions/upload-artifact@v4
-        with: {name: apk, path: Calculadora-de-Bart.apk}
+        with:
+          name: apk
+          path: ${{ env.APP_NAME }}.apk
+
       - name: Publicar em Releases
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete apk-atual --yes --cleanup-tag || true
-          gh release create apk-atual Calculadora-de-Bart.apk --target ${{ github.sha }} --title "Calculadora de Bart (APK)" --notes "APK para Android"
+          gh release create apk-atual "$APP_NAME.apk" --target ${{ github.sha }} --title "$APP_NAME (APK)" --notes "APK para Android"
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+
+      - name: Criar projeto iOS
+        run: |
+          mkdir -p www
+          cp index.html www/
+          echo '{"name":"bart","version":"1.0.0","private":true}' > package.json
+          node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId: process.env.APP_ID, appName: process.env.APP_NAME, webDir: 'www'}))"
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/ios@8
+          npx cap add ios
+
+      - name: Aplicar ícones
+        run: |
+          if [ -f icones.zip ]; then
+            unzip -q -o icones.zip -d icones
+            SET=$(find ios/App -type d -name AppIcon.appiconset | head -1)
+            test -n "$SET"
+            rm -rf "$SET"/*
+            cp -R icones/ios-icons/AppIcon.appiconset/. "$SET"/
+          else
+            echo "::warning::icones.zip não encontrado: usando o ícone padrão"
+          fi
+
+      - name: Compilar IPA (sem assinatura)
+        run: |
+          npx cap sync ios
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$PWD/build/App.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -R build/App.xcarchive/Products/Applications/App.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/$APP_NAME-sem-assinatura.ipa" Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: ${{ env.APP_NAME }}-sem-assinatura.ipa
+
+      - name: Publicar em Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete ipa-atual --yes --cleanup-tag || true
+          gh release create ipa-atual "$APP_NAME-sem-assinatura.ipa" --target ${{ github.sha }} --title "$APP_NAME (IPA sem assinatura)" --notes "IPA sem assinatura: precisa ser assinado (AltStore ou Sideloadly) ou enviado pelo TestFlight para instalar no iPhone."
