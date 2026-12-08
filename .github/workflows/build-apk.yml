@@ -78,7 +78,7 @@ jobs:
           gh release create apk-atual "$APP_NAME.apk" --target ${{ github.sha }} --title "$APP_NAME (APK)" --notes "APK para Android"
 
   ios:
-    runs-on: macos-15
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
