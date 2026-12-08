@@ -10,7 +10,6 @@ permissions:
   contents: write
 
 env:
-  # Nome que aparece embaixo do ícone no celular (sem espaços). Para trocar, edite só esta linha.
   APP_NAME: SensiBart
   APP_ID: com.bart.calculadora
 
@@ -54,6 +53,8 @@ jobs:
   android:
     needs: versionar
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       APP_VER: ${{ needs.versionar.outputs.version }}
       BUILD_NUM: ${{ needs.versionar.outputs.build_num }}
@@ -69,7 +70,7 @@ jobs:
       - name: Cache Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Guardar a chave de assinatura (permite atualizar o app sem desinstalar)
+      - name: Guardar a chave de assinatura
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -93,8 +94,6 @@ jobs:
           if [ -f icones.zip ]; then
             unzip -q -o icones.zip -d icones
             cp -R icones/android-res/. android/app/src/main/res/
-          else
-            echo "::warning::icones.zip não encontrado: usando o ícone padrão"
           fi
 
       - name: Compilar APK
@@ -114,7 +113,6 @@ jobs:
       - name: Publicar em Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           gh release delete apk-atual --yes --cleanup-tag || true
           gh release create apk-atual "$APP_NAME-v$APP_VER.apk" --target ${{ github.sha }} --title "$APP_NAME v$APP_VER (APK)" --notes "APK para Android — Versão $APP_VER"
@@ -122,6 +120,8 @@ jobs:
   ios:
     needs: versionar
     runs-on: macos-15-intel
+    permissions:
+      contents: write
     env:
       APP_VER: ${{ needs.versionar.outputs.version }}
       BUILD_NUM: ${{ needs.versionar.outputs.build_num }}
@@ -151,8 +151,6 @@ jobs:
             test -n "$SET"
             rm -rf "$SET"/*
             cp -R icones/ios-icons/AppIcon.appiconset/. "$SET"/
-          else
-            echo "::warning::icones.zip não encontrado: usando o ícone padrão"
           fi
 
       - name: Compilar IPA (sem assinatura)
@@ -173,7 +171,6 @@ jobs:
       - name: Publicar em Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           gh release delete ipa-atual --yes --cleanup-tag || true
-          gh release create ipa-atual "$APP_NAME-v$APP_VER-sem-assinatura.ipa" --target ${{ github.sha }} --title "$APP_NAME v$APP_VER (IPA sem assinatura)" --notes "IPA sem assinatura — Versão $APP_VER: precisa ser assinado (AltStore ou Sideloadly) ou enviado pelo TestFlight para instalar no iPhone."
+          gh release create ipa-atual "$APP_NAME-v$APP_VER-sem-assinatura.ipa" --target ${{ github.sha }} --title "$APP_NAME v$APP_VER (IPA sem assinatura)" --notes "IPA sem assinatura — Versão $APP_VER"
