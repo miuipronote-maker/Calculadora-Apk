@@ -15,8 +15,48 @@ env:
   APP_ID: com.bart.calculadora
 
 jobs:
-  android:
+  versionar:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      build_num: ${{ steps.bump.outputs.build_num }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "bot@calculadora.local"
+
+      - name: Atualizar Versão (1.0.0 -> 1.1.1)
+        id: bump
+        run: |
+          CURRENT_VER=$(grep -oP '(?<=<span id="appVersion">)[0-9]+\.[0-9]+\.[0-9]+' index.html || echo "1.0.0")
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VER"
+          NEW_MINOR=$((MINOR + 1))
+          NEW_PATCH=$((PATCH + 1))
+          NEW_VER="$MAJOR.$NEW_MINOR.$NEW_PATCH"
+          BUILD_NUM=$((NEW_MINOR + 1))
+
+          sed -i "s/id=\"appVersion\">$CURRENT_VER/id=\"appVersion\">$NEW_VER/g" index.html
+          echo "version=$NEW_VER" >> $GITHUB_OUTPUT
+          echo "build_num=$BUILD_NUM" >> $GITHUB_OUTPUT
+
+      - name: Salvar nova versão no repositório
+        run: |
+          git add index.html
+          git commit -m "chore: versão v${{ steps.bump.outputs.version }} [skip ci]"
+          git tag "v${{ steps.bump.outputs.version }}"
+          git push origin HEAD --tags
+
+  android:
+    needs: versionar
+    runs-on: ubuntu-latest
+    env:
+      APP_VER: ${{ needs.versionar.outputs.version }}
+      BUILD_NUM: ${{ needs.versionar.outputs.build_num }}
     steps:
       - uses: actions/checkout@v4
 
@@ -40,10 +80,12 @@ jobs:
           mkdir -p www
           cp index.html www/
           cp banner.gif www/
-          echo '{"name":"bart","version":"1.0.0","private":true}' > package.json
+          node -e "require('fs').writeFileSync('package.json', JSON.stringify({name:'bart', version: process.env.APP_VER, private:true}))"
           node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId: process.env.APP_ID, appName: process.env.APP_NAME, webDir: 'www'}))"
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
           npx cap add android
+          sed -i "s/versionCode 1/versionCode $BUILD_NUM/g" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"$APP_VER\"/g" android/app/build.gradle
           npx cap sync android
 
       - name: Aplicar ícones
@@ -62,12 +104,12 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Renomear APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$APP_NAME.apk"
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$APP_NAME-v$APP_VER.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
-          path: ${{ env.APP_NAME }}.apk
+          name: apk-v${{ needs.versionar.outputs.version }}
+          path: ${{ env.APP_NAME }}-v${{ env.APP_VER }}.apk
 
       - name: Publicar em Releases
         env:
@@ -75,10 +117,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete apk-atual --yes --cleanup-tag || true
-          gh release create apk-atual "$APP_NAME.apk" --target ${{ github.sha }} --title "$APP_NAME (APK)" --notes "APK para Android"
+          gh release create apk-atual "$APP_NAME-v$APP_VER.apk" --target ${{ github.sha }} --title "$APP_NAME v$APP_VER (APK)" --notes "APK para Android — Versão $APP_VER"
 
   ios:
+    needs: versionar
     runs-on: macos-15-intel
+    env:
+      APP_VER: ${{ needs.versionar.outputs.version }}
+      BUILD_NUM: ${{ needs.versionar.outputs.build_num }}
     steps:
       - uses: actions/checkout@v4
 
@@ -90,10 +136,12 @@ jobs:
           mkdir -p www
           cp index.html www/
           cp banner.gif www/
-          echo '{"name":"bart","version":"1.0.0","private":true}' > package.json
+          node -e "require('fs').writeFileSync('package.json', JSON.stringify({name:'bart', version: process.env.APP_VER, private:true}))"
           node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId: process.env.APP_ID, appName: process.env.APP_NAME, webDir: 'www'}))"
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/ios@8
           npx cap add ios
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VER" ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUM" ios/App/App/Info.plist
 
       - name: Aplicar ícones
         run: |
@@ -115,12 +163,12 @@ jobs:
           xcodebuild $TARGET -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$PWD/build/App.xcarchive" archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
           mkdir -p Payload
           cp -R build/App.xcarchive/Products/Applications/App.app Payload/
-          zip -qry "$GITHUB_WORKSPACE/$APP_NAME-sem-assinatura.ipa" Payload
+          zip -qry "$GITHUB_WORKSPACE/$APP_NAME-v$APP_VER-sem-assinatura.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ipa
-          path: ${{ env.APP_NAME }}-sem-assinatura.ipa
+          name: ipa-v${{ needs.versionar.outputs.version }}
+          path: ${{ env.APP_NAME }}-v${{ env.APP_VER }}-sem-assinatura.ipa
 
       - name: Publicar em Releases
         env:
@@ -128,4 +176,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete ipa-atual --yes --cleanup-tag || true
-          gh release create ipa-atual "$APP_NAME-sem-assinatura.ipa" --target ${{ github.sha }} --title "$APP_NAME (IPA sem assinatura)" --notes "IPA sem assinatura: precisa ser assinado (AltStore ou Sideloadly) ou enviado pelo TestFlight para instalar no iPhone."
+          gh release create ipa-atual "$APP_NAME-v$APP_VER-sem-assinatura.ipa" --target ${{ github.sha }} --title "$APP_NAME v$APP_VER (IPA sem assinatura)" --notes "IPA sem assinatura — Versão $APP_VER: precisa ser assinado (AltStore ou Sideloadly) ou enviado pelo TestFlight para instalar no iPhone."
