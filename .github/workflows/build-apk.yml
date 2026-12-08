@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths: [index.html, banner.gif, icones.zip, .github/workflows/build-apk.yml]
+    paths: [index.html, banner.mp4, icones.zip, .github/workflows/build-apk.yml]
 
 permissions:
   contents: write
@@ -80,7 +80,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html www/
-          cp banner.gif www/
+          cp banner.mp4 www/
           node -e "require('fs').writeFileSync('package.json', JSON.stringify({name:'bart', version: process.env.APP_VER, private:true}))"
           node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId: process.env.APP_ID, appName: process.env.APP_NAME, webDir: 'www'}))"
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8
@@ -135,7 +135,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html www/
-          cp banner.gif www/
+          cp banner.mp4 www/
           node -e "require('fs').writeFileSync('package.json', JSON.stringify({name:'bart', version: process.env.APP_VER, private:true}))"
           node -e "require('fs').writeFileSync('capacitor.config.json', JSON.stringify({appId: process.env.APP_ID, appName: process.env.APP_NAME, webDir: 'www'}))"
           npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/ios@8
