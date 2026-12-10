@@ -78,7 +78,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:18px 0}
 <textarea id="sharelink" readonly placeholder="O resumo aparece aqui quando precisar copiar manualmente."></textarea>
 <div class="btnrow"><button class="secondary" id="reset" style="grid-column:1/-1">Limpar</button></div><div id="status" role="status"></div></section>
 <p class="note">Os valores vêm de tabelas de referência por arma e são calculados por interpolação entre os pontos da tabela (fora dela, o cálculo extrapola). Sensibilidade é pessoal: use como ponto de partida e teste no treino.</p>
-<footer><div class="by">Criado por: <span>乃丹尺丅</span></div>Projeto independente, não afiliado à Tencent ou Krafton.<div id="verBox" hidden style="margin-top:4px;opacity:.75">Versão <span id="appVersion">2.3.3</span></div></footer>
+<footer><div class="by">Criado por: <span>乃丹尺丅</span></div>Projeto independente, não afiliado à Tencent ou Krafton.<div id="verBox" hidden style="margin-top:4px;opacity:.75">Versão <span id="appVersion">2.1.1</span></div></footer>
 </main>
 <script>
 'use strict';
@@ -197,7 +197,8 @@ function render(calc){
 }
 function clearResults(){E('results').replaceChildren();E('warn').textContent='';E('sharelink').value='';lastOutput='';setStatus('')}
 function resetForm(){S.origin=S.tab==='lente'?'M416 (GERAL)':'M416';S.dest='ALL';S.scope='Mira Ponto Vermelho';S.value='';S.accel=false}
-function sync(){renderTabs();syncControls();clearResults()}
+const EXEMPLOS={camera:'Ex: 45',mirar:'Ex: 50',giro:'Ex: 300',giro_mirar:'Ex: 300'};
+function sync(){renderTabs();syncControls();E('value').placeholder=EXEMPLOS[S.sub];clearResults()}
 E('origin').onchange=e=>{S.origin=e.target.value;sync()};
 E('dest').onchange=e=>{S.dest=e.target.value;clearResults()};
 E('scope').onchange=e=>{S.scope=e.target.value;clearResults()};
