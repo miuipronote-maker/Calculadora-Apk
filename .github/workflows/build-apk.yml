@@ -38,14 +38,19 @@ jobs:
       - name: Atualizar Versão (1.0.0 -> 1.1.1)
         id: bump
         run: |
-          CURRENT_VER=$(grep -oP '(?<=<span id="appVersion">)[0-9]+\.[0-9]+\.[0-9]+' index.html || echo "1.0.0")
+          # Versão escrita no rodapé do index.html
+          HTML_VER=$(grep -oP '(?<=<span id="appVersion">)[0-9]+\.[0-9]+\.[0-9]+' index.html || echo "1.0.0")
+          # Maior versão que já virou tag (v1.2.3). Assim o número nunca repete nem volta,
+          # mesmo se o index.html for trocado por uma cópia com o rodapé mais antigo.
+          TAG_VER=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          CURRENT_VER=$(printf '%s\n%s\n' "$HTML_VER" "${TAG_VER:-0.0.0}" | sort -V | tail -1)
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT_VER"
           NEW_MINOR=$((MINOR + 1))
           NEW_PATCH=$((PATCH + 1))
           NEW_VER="$MAJOR.$NEW_MINOR.$NEW_PATCH"
           BUILD_NUM=$((NEW_MINOR + 1))
 
-          sed -i "s/id=\"appVersion\">$CURRENT_VER/id=\"appVersion\">$NEW_VER/g" index.html
+          sed -i "s/id=\"appVersion\">$HTML_VER/id=\"appVersion\">$NEW_VER/g" index.html
 
           # Garante que a versão nova realmente entrou no index.html
           if ! grep -q "id=\"appVersion\">$NEW_VER" index.html; then
