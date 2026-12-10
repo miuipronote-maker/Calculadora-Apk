@@ -48,7 +48,9 @@ jobs:
           NEW_MINOR=$((MINOR + 1))
           NEW_PATCH=$((PATCH + 1))
           NEW_VER="$MAJOR.$NEW_MINOR.$NEW_PATCH"
-          BUILD_NUM=$((NEW_MINOR + 1))
+          # Número de build (versionCode do Android / CFBundleVersion do iPhone): precisa SEMPRE crescer, senão o celular
+          # recusa instalar por cima. Usa também o número maior (major), para continuar crescendo quando a versão virar 2.x.x.
+          BUILD_NUM=$((MAJOR * 1000000 + NEW_MINOR * 1000 + NEW_PATCH))
 
           sed -i "s/id=\"appVersion\">$HTML_VER/id=\"appVersion\">$NEW_VER/g" index.html
 
